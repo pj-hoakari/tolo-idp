@@ -61,7 +61,7 @@ services:
       POSTGRES_USER: tolo_idp
       POSTGRES_PASSWORD: tolo_idp
     volumes:
-      - postgres-dev-data:/var/lib/postgresql/data
+      - postgres-dev-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 10s
