@@ -215,6 +215,14 @@ class SecurityConfig {
         rateLimitFilter: ObjectProvider<RateLimitFilter>,
     ): SecurityFilterChain {
         val authorizationServerConfigurer = OAuth2AuthorizationServerConfigurer()
+        val tenantAuthorizationValidator = TenantAuthorizationValidator(
+            users,
+            resourceParser,
+            relationService,
+            registrationGrants,
+            scopePolicy,
+            oidcRequests,
+        )
         http.with(authorizationServerConfigurer) { authorizationServer ->
             authorizationServer
                 .clientAuthentication { clientAuthentication ->
@@ -298,6 +306,13 @@ class SecurityConfig {
                     }
                 }
                 .authorizationEndpoint { authorizationEndpoint ->
+                // Spring Security 7.2 validates the authorization request in a
+                // pre-validation filter before the provider runs, so the validator
+                // must be registered through the endpoint DSL as well. Registering
+                // it only on the provider skips tenant/scope validation entirely.
+                authorizationEndpoint.authorizationCodeRequestAuthenticationValidator(
+                    tenantAuthorizationValidator,
+                )
                 authorizationEndpoint.authorizationRequestConverters { converters ->
                     converters.removeIf { it is OAuth2AuthorizationCodeRequestAuthenticationConverter }
                     converters.add(0, AuthorizationRequestConverter(loginChallenges))
@@ -313,16 +328,7 @@ class SecurityConfig {
                 authorizationEndpoint.authenticationProviders { providers ->
                     providers.filterIsInstance<OAuth2AuthorizationCodeRequestAuthenticationProvider>()
                         .forEach {
-                            it.setAuthenticationValidator(
-                                TenantAuthorizationValidator(
-                                    users,
-                                    resourceParser,
-                                    relationService,
-                                    registrationGrants,
-                                    scopePolicy,
-                                    oidcRequests,
-                                ),
-                            )
+                            it.setAuthenticationValidator(tenantAuthorizationValidator)
                         }
                 }
             }
