@@ -84,6 +84,40 @@ class DeviceAuthorizationController(
             ResponseEntity.status(HttpStatus.BAD_REQUEST).build()
         }
     }
+
+    @PostMapping("/status")
+    fun status(
+        @RequestHeader(HttpHeaders.AUTHORIZATION, required = false) authorization: String?,
+        @RequestHeader(STAFF_TOKEN_HEADER, required = false) staffToken: String?,
+        @RequestBody request: DeviceAuthorizationStatusRequest,
+    ): ResponseEntity<DeviceAuthorizationStatusResponse> {
+        val bffClient = try {
+            bffClientAuthenticator.authenticate(authorization)
+        } catch (_: BffAuthenticationException) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
+        }
+        return try {
+            val states = deviceGrantService.states(
+                eventId = request.eventId,
+                edgeDeviceIds = request.edgeDeviceIds,
+                staffToken = staffToken,
+                bffClient = bffClient,
+            )
+            ResponseEntity.ok(
+                DeviceAuthorizationStatusResponse(
+                    devices = states.map { (edgeDeviceId, state) ->
+                        DeviceAuthorizationStatus(edgeDeviceId = edgeDeviceId, state = state.value)
+                    },
+                ),
+            )
+        } catch (_: StaffTokenInvalidException) {
+            ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
+        } catch (_: StaffNotAuthorizedException) {
+            ResponseEntity.status(HttpStatus.FORBIDDEN).build()
+        } catch (_: DeviceGrantRejectedException) {
+            ResponseEntity.status(HttpStatus.BAD_REQUEST).build()
+        }
+    }
 }
 
 data class DeviceAuthorizationApprovalRequest(
@@ -128,4 +162,23 @@ data class DeviceAuthorizationRevocationRequest(
      */
     @JsonProperty("permanent")
     val permanent: Boolean? = null,
+)
+
+data class DeviceAuthorizationStatusRequest(
+    @JsonProperty("event_id")
+    val eventId: String = "",
+    @JsonProperty("edge_device_ids")
+    val edgeDeviceIds: List<String> = emptyList(),
+)
+
+data class DeviceAuthorizationStatusResponse(
+    @JsonProperty("devices")
+    val devices: List<DeviceAuthorizationStatus>,
+)
+
+data class DeviceAuthorizationStatus(
+    @JsonProperty("edge_device_id")
+    val edgeDeviceId: String,
+    @JsonProperty("state")
+    val state: String,
 )

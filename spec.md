@@ -1558,6 +1558,35 @@ Content-Type: application/json
 
 失効は冪等とする。永久失効済みの `edge_device_id` への新しい承認と、永久・一時を問わず失効中のデバイス認可の Refresh は `invalid_grant` または承認拒否とする。
 
+管理 UI はカメラの状態に合わせて操作を出し分けるために、次の API でデバイス認可の状態を照会する。
+
+```http
+POST /api/device-authorization/status
+Authorization: Basic base64(console-ui:client_secret)
+X-Tolo-Staff-Token: {staff_tenant_access}
+Content-Type: application/json
+
+{"event_id":"event-1","edge_device_ids":["0123456789abcdef","fedcba9876543210"]}
+```
+
+```json
+{"devices":[{"edge_device_id":"0123456789abcdef","state":"active"},{"edge_device_id":"fedcba9876543210","state":"suspended"}]}
+```
+
+照会でも、承認と同じく BFF の client 認証、スタッフの `tenant_access`、対象イベントのイベントロールに `events.manage` が許可されることを要求する。対象テナントはスタッフ JWT から取得し、ほかのテナントのデバイス認可と失効マーカーは読まない。
+
+`edge_device_ids` は 1 件以上 100 件以下とし、各値は `edge_device_id` の形式を満たす必要がある。満たさない場合は `400` とする。応答は重複を除いた要求の順に、`edge_device_id` ごとの `state` を返す。`state` は次の表の上の行から順に判定する。
+
+| state | 条件 |
+|---|---|
+| `revoked` | 永久失効のマーカーがある |
+| `suspended` | 一時失効のマーカーがある |
+| `active` | 失効マーカーがなく、未失効で絶対期限前のデバイス認可がある |
+| `expired` | 失効マーカーがなく、デバイス認可はあるが、どれも失効済みか絶対期限切れである |
+| `unapproved` | 失効マーカーもデバイス認可もない |
+
+`active` はデバイス認可が有効であることだけを示す。カメラが接続しているかどうかと、承認したスタッフのイベントロールが今も有効かどうかは示さない。一時失効の理由（管理 UI からの停止か、Refresh Token の再利用検出か）も返さない。照会はロックを取らず、読んだ時点の状態を返す。
+
 ### 20.4 トークンと Rotation
 
 デバイス認可から発行する `event_access` は、`sub` を承認したスタッフ、`client_id` を `esp-camera`、`scope` を `events.stream`、`token_use` を `event_access` とし、`tenant_id`、`event_id`、`edge_device_id`、対象イベントの canonical URI の `resource` を持つ。初回・Refresh の両方で現在の RegisteredClient の scope 上限を検証し、`events.stream` が許可されなくなった場合は `invalid_scope` とする。標準 Refresh でも現在の client の scope 上限を再検証する。

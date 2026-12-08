@@ -445,6 +445,7 @@ class SecurityConfig {
                     HttpMethod.POST,
                     "/api/device-authorization/approve",
                     "/api/device-authorization/revoke",
+                    "/api/device-authorization/status",
                 ).permitAll()
                 .anyRequest().authenticated()
         }

@@ -41,6 +41,14 @@ class DeviceGrantRepository(
             .query(::mapGrant)
             .list()
 
+    fun findByEventAndEdge(tenantId: String, eventId: String, edgeDeviceId: String): List<DeviceGrant> =
+        jdbc.sql("$SELECT_GRANT WHERE tenant_id = :tenant_id AND event_id = :event_id AND edge_device_id = :edge_device_id")
+            .param("tenant_id", tenantId)
+            .param("event_id", eventId)
+            .param("edge_device_id", edgeDeviceId)
+            .query(::mapGrant)
+            .list()
+
     fun insert(grant: DeviceGrant) {
         jdbc.sql(
             """

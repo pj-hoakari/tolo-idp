@@ -238,6 +238,40 @@ class DeviceGrantService(
         )
     }
 
+    @Transactional(readOnly = true)
+    fun states(
+        eventId: String,
+        edgeDeviceIds: List<String>,
+        staffToken: String?,
+        bffClient: RegisteredClient,
+    ): List<Pair<String, DeviceAuthorizationState>> {
+        if (edgeDeviceIds.isEmpty() || edgeDeviceIds.size > MAX_STATE_EDGE_DEVICES) {
+            reject("edge_device_ids_invalid")
+        }
+        edgeDeviceIds.forEach { requireEventAndEdge(eventId, it) }
+        val bffPolicy = ClientPolicy.from(bffClient) ?: throw BffAuthenticationException()
+        val staff = verifyStaffToken(staffToken, bffPolicy.allowedAudiences)
+        requireEventRole(staff.tenantId, staff.subject, eventId)
+
+        val now = Instant.now(clock)
+        return edgeDeviceIds.distinct().map { edgeDeviceId ->
+            edgeDeviceId to state(staff.tenantId, eventId, edgeDeviceId, now)
+        }
+    }
+
+    private fun state(tenantId: String, eventId: String, edgeDeviceId: String, now: Instant): DeviceAuthorizationState {
+        val revocation = repository.findRevocation(tenantId, eventId, edgeDeviceId)
+        if (revocation != null) {
+            return if (revocation.permanent) DeviceAuthorizationState.REVOKED else DeviceAuthorizationState.SUSPENDED
+        }
+        val grants = repository.findByEventAndEdge(tenantId, eventId, edgeDeviceId)
+        return when {
+            grants.isEmpty() -> DeviceAuthorizationState.UNAPPROVED
+            grants.any { it.revokedAt == null && now.isBefore(it.absoluteExpiresAt) } -> DeviceAuthorizationState.ACTIVE
+            else -> DeviceAuthorizationState.EXPIRED
+        }
+    }
+
     fun requireActiveGrant(authorizationId: String?, clientId: String): DeviceGrant {
         val grant = authorizationId?.let(repository::findById)
             ?: throw OAuth2AuthenticationException(OAuth2Error("invalid_grant"))
@@ -586,5 +620,6 @@ class DeviceGrantService(
         const val LIFECYCLE_RESOURCES_SETTING = "tolo-idp.device-lifecycle-resources"
         private val log = LoggerFactory.getLogger(DeviceGrantService::class.java)
         private val EDGE_DEVICE_ID_PATTERN = Regex("^[0-9a-f]{16}$")
+        private const val MAX_STATE_EDGE_DEVICES = 100
     }
 }
