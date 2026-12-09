@@ -61,3 +61,13 @@ class StaffNotAuthorizedException : RuntimeException("staff_not_authorized")
 class DeviceGrantRejectedException(
     val reason: String,
 ) : RuntimeException(reason)
+
+enum class DeviceAuthorizationState(
+    val value: String,
+) {
+    UNAPPROVED("unapproved"),
+    ACTIVE("active"),
+    SUSPENDED("suspended"),
+    EXPIRED("expired"),
+    REVOKED("revoked"),
+}

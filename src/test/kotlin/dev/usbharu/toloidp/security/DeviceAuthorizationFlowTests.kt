@@ -821,6 +821,109 @@ open class DeviceAuthorizationFlowTests(
         }
     }
 
+    @Test
+    fun statusReportsUnapprovedActiveSuspendedExpiredAndRevokedEdges() {
+        val unapproved = "b000000000000001"
+        val active = "b000000000000002"
+        val suspended = "b000000000000003"
+        val expired = "b000000000000004"
+        val revoked = "b000000000000005"
+        listOf(active, suspended, expired, revoked).forEach { edge ->
+            val deviceCode = startDeviceAuthorization()
+            approve(userCodeFor(deviceCode), "event-1", edge).andExpect(status().isOk)
+        }
+        revoke("event-1", suspended, permanent = false).andExpect(status().isNoContent)
+        revoke("event-1", revoked, permanent = true).andExpect(status().isNoContent)
+        jdbcClient.sql("UPDATE idp_device_grant SET absolute_expires_at = ? WHERE edge_device_id = ?")
+            .param(java.sql.Timestamp.from(Instant.now().minusSeconds(1)))
+            .param(expired)
+            .update()
+
+        deviceStatus("event-1", listOf(unapproved, active, suspended, expired, revoked, active))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.devices.length()").value(5))
+            .andExpect(jsonPath("$.devices[0].edge_device_id").value(unapproved))
+            .andExpect(jsonPath("$.devices[0].state").value("unapproved"))
+            .andExpect(jsonPath("$.devices[1].edge_device_id").value(active))
+            .andExpect(jsonPath("$.devices[1].state").value("active"))
+            .andExpect(jsonPath("$.devices[2].state").value("suspended"))
+            .andExpect(jsonPath("$.devices[3].state").value("expired"))
+            .andExpect(jsonPath("$.devices[4].state").value("revoked"))
+    }
+
+    @Test
+    fun statusFollowsAutomaticSuspensionAndReapproval() {
+        val edgeDeviceId = "b000000000000006"
+        val deviceCode = startDeviceAuthorization()
+        approve(userCodeFor(deviceCode), "event-1", edgeDeviceId).andExpect(status().isOk)
+        val firstRefresh = json(
+            poll(deviceCode).andExpect(status().isOk).andReturn().response.contentAsString,
+        )["refresh_token"].asText()
+        refresh(firstRefresh).andExpect(status().isOk)
+        refresh(firstRefresh).andExpect(status().isBadRequest)
+
+        deviceStatus("event-1", listOf(edgeDeviceId))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.devices[0].state").value("suspended"))
+
+        val reapprovalCode = startDeviceAuthorization()
+        approve(userCodeFor(reapprovalCode), "event-1", edgeDeviceId, reapproval = true)
+            .andExpect(status().isOk)
+        deviceStatus("event-1", listOf(edgeDeviceId))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.devices[0].state").value("active"))
+    }
+
+    @Test
+    fun statusIsScopedToTheStaffTenant() {
+        val edge = "b000000000000007"
+        users.createUser("tenant-b", User.withUsername("status-staff").password("{noop}password").roles("USER").build())
+        try {
+            val subject = users.loadUserByUsername("tenant-b", "status-staff").id
+            cacheRepository.save(RelationMembershipCache(
+                cacheId = RelationMembershipCacheId("tenant-b", subject),
+                membership = TenantMembership("tenant-b", RelationRole.OWNER, listOf(EventMembership("event-1", RelationRole.OWNER))),
+                cachedAt = Instant.now(), expiresAt = Instant.now().plusSeconds(300),
+            ))
+            val deviceCode = startDeviceAuthorization()
+            approve(userCodeFor(deviceCode), "event-1", edge).andExpect(status().isOk)
+
+            deviceStatus("event-1", listOf(edge), staffToken = staffToken("tenant-b", subject))
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.devices[0].state").value("unapproved"))
+        } finally {
+            users.deleteUser("tenant-b", "status-staff")
+        }
+    }
+
+    @Test
+    fun statusRequiresVerifiedStaffEventRoleBffCredentialsAndValidIds() {
+        val edgeDeviceId = "b000000000000008"
+
+        deviceStatus("event-1", listOf(edgeDeviceId), staffToken = null)
+            .andExpect(status().isUnauthorized)
+        deviceStatus("event-3", listOf(edgeDeviceId))
+            .andExpect(status().isForbidden)
+        deviceStatus("event-1", listOf(edgeDeviceId), staffToken = staffToken(scope = "events.read"))
+            .andExpect(status().isForbidden)
+        deviceStatus("event-1", listOf("not-a-device-id"))
+            .andExpect(status().isBadRequest)
+        deviceStatus("event-1", emptyList())
+            .andExpect(status().isBadRequest)
+        deviceStatus("event-1", List(101) { "%016x".format(it) })
+            .andExpect(status().isBadRequest)
+        mockMvc.perform(
+            post("/api/device-authorization/status")
+                .with(httpBasic("console-ui", "wrong-secret"))
+                .header(STAFF_TOKEN_HEADER, staffToken())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(statusBody("event-1", listOf(edgeDeviceId))),
+        )
+            .andExpect(status().isUnauthorized)
+        deviceStatus("event-1", listOf(edgeDeviceId))
+            .andExpect(status().isOk)
+    }
+
     protected fun startDeviceAuthorization(): String {
         val result = mockMvc.perform(
             post("/oauth2/device_authorization")
@@ -882,6 +985,18 @@ open class DeviceAuthorizationFlowTests(
             .apply { if (staffToken != null) header(STAFF_TOKEN_HEADER, staffToken) }
             .contentType(MediaType.APPLICATION_JSON)
             .content(revocationBody(eventId, edgeDeviceId, permanent)),
+    )
+
+    protected fun deviceStatus(
+        eventId: String,
+        edgeDeviceIds: List<String>,
+        staffToken: String? = staffToken(),
+    ) = mockMvc.perform(
+        post("/api/device-authorization/status")
+            .with(httpBasic("console-ui", "secret"))
+            .apply { if (staffToken != null) header(STAFF_TOKEN_HEADER, staffToken) }
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(statusBody(eventId, edgeDeviceIds)),
     )
 
     private fun performConcurrently(
@@ -1009,6 +1124,9 @@ open class DeviceAuthorizationFlowTests(
         val permanentField = permanent?.let { ""","permanent":$it""" }.orEmpty()
         return """{"event_id":"$eventId","edge_device_id":"$edgeDeviceId"$permanentField}"""
     }
+
+    private fun statusBody(eventId: String, edgeDeviceIds: List<String>): String =
+        """{"event_id":"$eventId","edge_device_ids":[${edgeDeviceIds.joinToString(",") { "\"$it\"" }}]}"""
 
     protected fun json(body: String) = tools.jackson.databind.json.JsonMapper.builder().build().readTree(body)
 
