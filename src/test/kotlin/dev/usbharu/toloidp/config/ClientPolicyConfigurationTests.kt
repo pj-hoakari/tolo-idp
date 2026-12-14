@@ -99,31 +99,38 @@ class ClientPolicyConfigurationTests(
     }
 
     @Test
-    fun publicClientCannotEnableTokenExchangeOrIntrospectionOrMixAuthenticationMethods() {
+    fun publicClientMayEnableTokenExchangeButNotIntrospectionOrMixAuthenticationMethods() {
         val public = registration("public-client").apply {
             registration.clientSecret = null
             registration.clientAuthenticationMethods = linkedSetOf("none")
             registration.authorizationGrantTypes = linkedSetOf("authorization_code")
             isRequireProofKey = true
         }
-        val policy = ClientPolicyConfig(setOf("backend-api"))
-        synchronizer.synchronize(standard.client + ("public" to public), custom.clients + ("public" to policy))
+        val initialPolicy = ClientPolicyConfig(setOf("backend-api"))
+        synchronizer.synchronize(standard.client + ("public" to public), custom.clients + ("public" to initialPolicy))
         assertEquals(ClientType.PUBLIC, ClientPolicy.from(checkNotNull(clients.findByClientId("public-client")))?.clientType)
+
         public.registration.authorizationGrantTypes.add("urn:ietf:params:oauth:grant-type:token-exchange")
-        assertFailsWith<IllegalArgumentException> {
-            synchronizer.synchronize(standard.client + ("public" to public), custom.clients + ("public" to policy))
-        }
-        public.registration.authorizationGrantTypes.remove("urn:ietf:params:oauth:grant-type:token-exchange")
+        val exchangePolicy = initialPolicy.copy(allowedTokenExchangeTransitions = setOf("tenant_access:event_access"))
+        synchronizer.synchronize(standard.client + ("public" to public), custom.clients + ("public" to exchangePolicy))
+        val exchangePolicyClient = checkNotNull(clients.findByClientId("public-client"))
+        assertEquals(ClientType.PUBLIC, ClientPolicy.from(exchangePolicyClient)?.clientType)
+        assertEquals(
+            setOf("authorization_code", "urn:ietf:params:oauth:grant-type:token-exchange"),
+            ClientPolicy.from(exchangePolicyClient)?.allowedGrantTypes,
+        )
+        assertEquals(setOf("tenant_access:event_access"), ClientPolicy.from(exchangePolicyClient)?.allowedTransitions)
+
         assertFailsWith<IllegalArgumentException> {
             synchronizer.synchronize(
                 standard.client + ("public" to public),
-                custom.clients + ("public" to policy.copy(tokenIntrospectionAllowed = true)),
+                custom.clients + ("public" to exchangePolicy.copy(tokenIntrospectionAllowed = true)),
             )
         }
         public.registration.clientSecret = "dummy-secret"
         public.registration.clientAuthenticationMethods.add("client_secret_basic")
         assertFailsWith<IllegalArgumentException> {
-            synchronizer.synchronize(standard.client + ("public" to public), custom.clients + ("public" to policy))
+            synchronizer.synchronize(standard.client + ("public" to public), custom.clients + ("public" to exchangePolicy))
         }
         assertNotNull(clients.findByClientId("client-123"))
     }
