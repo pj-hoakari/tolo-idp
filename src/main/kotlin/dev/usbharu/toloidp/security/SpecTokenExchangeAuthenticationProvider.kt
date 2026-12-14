@@ -107,9 +107,11 @@ open class SpecTokenExchangeAuthenticationProvider(
                 "allowed_audience_count" to policy.allowedAudiences.size,
                 "allowed_scope_count" to policy.allowedScopes.size,
             )
-            if (policy.clientType != ClientType.CONFIDENTIAL ||
-                clientPrincipal.clientAuthenticationMethod == ClientAuthenticationMethod.NONE
-            ) {
+            // Public clients (client_id only) may exchange tokens directly. The subject token
+            // still has to be issued to this client, so the client type and the authentication
+            // method must agree; otherwise a misconfigured policy could mix the two models.
+            val publicClient = clientPrincipal.clientAuthenticationMethod == ClientAuthenticationMethod.NONE
+            if ((policy.clientType == ClientType.PUBLIC) != publicClient) {
                 fail("invalid_grant", "client_not_allowed")
             }
             if (AuthorizationGrantType.TOKEN_EXCHANGE.value !in policy.allowedGrantTypes ||

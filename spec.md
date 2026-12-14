@@ -428,7 +428,7 @@ tolo-idp:
       event-access-ttl: 10m
 ```
 
-両設定の登録キーは完全に一致させる。`tolo-idp` 配下の未知の設定キーはバインド時に拒否し、誤記を既定値で補わない。独自設定の欠落・登録設定のないキー・空の audience・不正な TTL・未知 scope・未知の交換遷移・public client の Token Exchange・public client の Introspection 許可・JWT 以外の access token 形式を、DB 更新前に拒否する。TTL は正の整数秒とし、未指定時は tenant 15 分・event 10 分とする。tenant TTL は上記の独自構成を正とし、RegisteredClient の標準 access token TTL に反映する。
+両設定の登録キーは完全に一致させる。`tolo-idp` 配下の未知の設定キーはバインド時に拒否し、誤記を既定値で補わない。独自設定の欠落・登録設定のないキー・空の audience・不正な TTL・未知 scope・未知の交換遷移・public client の Introspection 許可・認証方式の混在・JWT 以外の access token 形式を、DB 更新前に拒否する。TTL は正の整数秒とし、未指定時は tenant 15 分・event 10 分とする。tenant TTL は上記の独自構成を正とし、RegisteredClient の標準 access token TTL に反映する。
 
 同期対象は完成した RegisteredClient 全体とし、標準項目と独自項目を同一トランザクションで保存する。構成管理外クライアントの設定は起動時に変更しない。
 
@@ -438,8 +438,9 @@ Authorization Server は Token Exchange Request に対して以下を検証す�
 
 ```text
 - client が認証済みである
-- client が confidential client である
+- client 種別と認証方式が一致している（public client は none、confidential client は none 以外）
 - client に token-exchange grant が許可されている
+- subject_token の発行先 client と要求 client が一致している
 - requested audience が client.allowed_audiences に含まれる
 - requested scope が client.allowed_scopes に含まれる
 - requested token_use 遷移が client.allowed_token_exchange_transitions に含まれる
@@ -448,7 +449,7 @@ Authorization Server は Token Exchange Request に対して以下を検証す�
 ### 8.3 禁止事項
 
 ```text
-- public client からの Token Exchange
+- subject_token の発行先 client と異なる client からの Token Exchange
 - 未登録 client からの Token Exchange
 - allowed_audiences 外の audience 要求
 - allowed_scopes 外の scope 要求

@@ -17,11 +17,12 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @Tag("unit")
-class DeviceFlowPublicClientAuthenticationProviderTests {
+class PublicClientAuthenticationProviderTests {
     private val publicClient = RegisteredClient.withId("public-id")
         .clientId("public-client")
         .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
         .authorizationGrantType(AuthorizationGrantType.DEVICE_CODE)
+        .authorizationGrantType(AuthorizationGrantType.TOKEN_EXCHANGE)
         .scope("device.read")
         .build()
     private val confidentialClient = RegisteredClient.withId("confidential-id")
@@ -30,10 +31,10 @@ class DeviceFlowPublicClientAuthenticationProviderTests {
         .authorizationGrantType(AuthorizationGrantType.DEVICE_CODE)
         .scope("device.read")
         .build()
-    private val provider = DeviceFlowPublicClientAuthenticationProvider(
+    private val provider = PublicClientAuthenticationProvider(
         InMemoryRegisteredClientRepository(publicClient, confidentialClient),
     )
-    private val converter = DeviceFlowPublicClientAuthenticationConverter(
+    private val converter = PublicClientAuthenticationConverter(
         deviceAuthorizationEndpoint = "/oauth2/device_authorization",
         tokenEndpoint = "/oauth2/token",
     )
@@ -51,7 +52,7 @@ class DeviceFlowPublicClientAuthenticationProviderTests {
     }
 
     @Test
-    fun returnsNullForNoneAuthenticationWithoutTheDeviceFlowMarker() {
+    fun returnsNullForNoneAuthenticationWithoutThePublicClientMarker() {
         val authentication = OAuth2ClientAuthenticationToken(
             "public-client",
             ClientAuthenticationMethod.NONE,
@@ -64,7 +65,7 @@ class DeviceFlowPublicClientAuthenticationProviderTests {
 
     @Test
     fun authenticatesARegisteredPublicClient() {
-        val authentication = provider.authenticate(deviceFlowAuthentication("public-client")) as OAuth2ClientAuthenticationToken
+        val authentication = provider.authenticate(publicClientAuthentication("public-client")) as OAuth2ClientAuthenticationToken
 
         assertEquals(publicClient, authentication.registeredClient)
         assertEquals(ClientAuthenticationMethod.NONE, authentication.clientAuthenticationMethod)
@@ -73,7 +74,7 @@ class DeviceFlowPublicClientAuthenticationProviderTests {
     @Test
     fun rejectsAnUnknownClient() {
         val error = assertFailsWith<OAuth2AuthenticationException> {
-            provider.authenticate(deviceFlowAuthentication("missing-client"))
+            provider.authenticate(publicClientAuthentication("missing-client"))
         }
 
         assertEquals("invalid_client", error.error.errorCode)
@@ -82,7 +83,7 @@ class DeviceFlowPublicClientAuthenticationProviderTests {
     @Test
     fun rejectsAClientThatDoesNotAllowNoneAuthentication() {
         val error = assertFailsWith<OAuth2AuthenticationException> {
-            provider.authenticate(deviceFlowAuthentication("confidential-client"))
+            provider.authenticate(publicClientAuthentication("confidential-client"))
         }
 
         assertEquals("invalid_client", error.error.errorCode)
@@ -94,7 +95,7 @@ class DeviceFlowPublicClientAuthenticationProviderTests {
         assertFalse(provider.supports(UsernamePasswordAuthenticationToken::class.java))
     }
 
-    private fun deviceFlowAuthentication(clientId: String) =
+    private fun publicClientAuthentication(clientId: String) =
         checkNotNull(converter.convert(
             MockHttpServletRequest("POST", "/oauth2/device_authorization").apply {
                 addParameter("client_id", clientId)

@@ -177,20 +177,54 @@ class TokenExchangeEndpointTests(
     }
 
     @Test
-    fun rejectsPublicClientTokenExchangeAndRecordsFailureAudit() {
+    fun exchangesTenantAccessTokenForPublicClientUsingClientIdOnly() {
+        val subjectToken = saveTenantAuthorization(clientId = PUBLIC_POLICY_CLIENT_ID)
+
+        val result = mockMvc.perform(
+            tokenExchangeRequest(
+                subjectToken = subjectToken,
+                clientId = PUBLIC_POLICY_CLIENT_ID,
+                clientSecret = null,
+            ),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.token_type").value("Bearer"))
+            .andExpect(jsonPath("$.issued_token_type").value(ACCESS_TOKEN_TYPE))
+            .andExpect(jsonPath("$.scope").value("events.read"))
+            .andReturn()
+
+        val response = tools.jackson.databind.json.JsonMapper.builder().build().readTree(result.response.contentAsString)
+        val jwt = jwtDecoder.decode(response["access_token"].asText())
+        assertEquals(TOKEN_USE_EVENT_ACCESS, jwt.claims["token_use"])
+        assertEquals(PUBLIC_POLICY_CLIENT_ID, jwt.claims["client_id"])
+        assertEquals("tenant-a", jwt.claims["tenant_id"])
+        assertEquals("event-1", jwt.claims["event_id"])
+        assertEquals("events.read", jwt.claims["scope"])
+
+        val audit = latestAudit()
+        assertEquals("success", audit["result"])
+        assertEquals(PUBLIC_POLICY_CLIENT_ID, audit["client_id"])
+        assertEquals(TOKEN_USE_TENANT_ACCESS, audit["source_token_use"])
+        assertEquals(TOKEN_USE_EVENT_ACCESS, audit["requested_token_use"])
+        assertEquals("events.read", audit["issued_scope"])
+        assertNotNull(audit["issued_jti"])
+    }
+
+    @Test
+    fun rejectsPublicClientTokenExchangeOfSubjectTokenIssuedToAnotherClient() {
         val subjectToken = saveTenantAuthorization()
 
         mockMvc.perform(
             tokenExchangeRequest(
                 subjectToken = subjectToken,
                 clientId = PUBLIC_POLICY_CLIENT_ID,
-                clientSecret = PUBLIC_POLICY_CLIENT_SECRET,
+                clientSecret = null,
             ),
         )
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.error").value("invalid_grant"))
 
-        assertEquals("client_not_allowed", latestAudit()["failure_reason"])
+        assertEquals("subject_token_client_mismatch", latestAudit()["failure_reason"])
     }
 
     @Test
@@ -938,7 +972,7 @@ class TokenExchangeEndpointTests(
     private fun tokenExchangeRequest(
         subjectToken: String?,
         clientId: String = "client-123",
-        clientSecret: String = "secret",
+        clientSecret: String? = "secret",
         subjectTokenType: String = ACCESS_TOKEN_TYPE,
         audience: String? = "backend-api",
         resource: String? = "https://api.example.com/tenants/tenant-a/events/event-1",
@@ -948,7 +982,10 @@ class TokenExchangeEndpointTests(
     ) =
         post("/oauth2/token")
             .apply {
-                if (useClientSecretPost) {
+                if (clientSecret == null) {
+                    contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                    param("client_id", clientId)
+                } else if (useClientSecretPost) {
                     contentType(MediaType.APPLICATION_FORM_URLENCODED)
                     param("client_id", clientId)
                     param("client_secret", clientSecret)
@@ -1082,24 +1119,35 @@ class TokenExchangeEndpointTests(
     }
 
     private fun ensurePublicPolicyClient() {
-        if (registeredClientRepository.findByClientId(PUBLIC_POLICY_CLIENT_ID) == null) {
-            registeredClientRepository.save(
-                RegisteredClient.withId(UUID.randomUUID().toString())
-                    .clientId(PUBLIC_POLICY_CLIENT_ID)
-                    .clientSecret(passwordEncoder.encode(PUBLIC_POLICY_CLIENT_SECRET)!!)
-                    .clientName("Public token exchange test client")
-                    .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
-                    .authorizationGrantType(AuthorizationGrantType.TOKEN_EXCHANGE)
-                    .clientSettings(ClientSettings.builder().requireAuthorizationConsent(false).build())
-                    .build(),
-            )
-        }
+        val existing = registeredClientRepository.findByClientId(PUBLIC_POLICY_CLIENT_ID)
+        val client = RegisteredClient.withId(existing?.id ?: UUID.randomUUID().toString())
+            .clientId(PUBLIC_POLICY_CLIENT_ID)
+            .clientName("Public token exchange test client")
+            .clientAuthenticationMethods { methods ->
+                methods.clear()
+                methods.add(ClientAuthenticationMethod.NONE)
+            }
+            .authorizationGrantTypes { grants ->
+                grants.clear()
+                grants.add(AuthorizationGrantType.AUTHORIZATION_CODE)
+                grants.add(AuthorizationGrantType.TOKEN_EXCHANGE)
+            }
+            .redirectUris { uris ->
+                uris.clear()
+                uris.add("https://example.invalid/callback")
+            }
+            .clientSettings(ClientSettings.builder().requireProofKey(true).requireAuthorizationConsent(false).build())
+            .build()
+        registeredClientRepository.save(client)
         registeredClientRepository.clearPolicy(PUBLIC_POLICY_CLIENT_ID)
         registeredClientRepository.savePolicy(
             ClientPolicy(
                 clientId = PUBLIC_POLICY_CLIENT_ID,
                 clientType = ClientType.PUBLIC,
-                allowedGrantTypes = setOf(AuthorizationGrantType.TOKEN_EXCHANGE.value),
+                allowedGrantTypes = setOf(
+                    AuthorizationGrantType.AUTHORIZATION_CODE.value,
+                    AuthorizationGrantType.TOKEN_EXCHANGE.value,
+                ),
                 allowedTransitions = setOf(TOKEN_EXCHANGE_TRANSITION_TENANT_TO_EVENT),
                 allowedAudiences = setOf("backend-api"),
                 allowedScopes = IdpScopes.SUPPORTED,
@@ -1167,7 +1215,6 @@ class TokenExchangeEndpointTests(
 
     private companion object {
         const val PUBLIC_POLICY_CLIENT_ID = "public-token-exchange-client"
-        const val PUBLIC_POLICY_CLIENT_SECRET = "public-secret"
         const val OTHER_CONFIDENTIAL_CLIENT_ID = "other-token-exchange-client"
         const val OTHER_CONFIDENTIAL_CLIENT_SECRET = "other-secret"
         const val EDGE_PAGE_CLIENT_ID = "edge-page"

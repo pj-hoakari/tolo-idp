@@ -12,8 +12,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 @Tag("unit")
-class DeviceFlowPublicClientAuthenticationConverterTests {
-    private val converter = DeviceFlowPublicClientAuthenticationConverter(
+class PublicClientAuthenticationConverterTests {
+    private val converter = PublicClientAuthenticationConverter(
         deviceAuthorizationEndpoint = DEVICE_AUTHORIZATION_ENDPOINT,
         tokenEndpoint = TOKEN_ENDPOINT,
     )
@@ -59,13 +59,45 @@ class DeviceFlowPublicClientAuthenticationConverterTests {
     }
 
     @Test
+    fun convertsATokenExchangeRequest() {
+        val authentication = converter.convert(tokenRequest(AuthorizationGrantType.TOKEN_EXCHANGE.value, "client-123"))
+
+        assertEquals("client-123", (authentication as OAuth2ClientAuthenticationToken).principal)
+        assertEquals(ClientAuthenticationMethod.NONE, authentication.clientAuthenticationMethod)
+    }
+
+    @Test
     fun ignoresAuthorizationCodeTokenRequests() {
         assertNull(converter.convert(tokenRequest(AuthorizationGrantType.AUTHORIZATION_CODE.value, "client-123")))
     }
 
     @Test
+    fun ignoresOtherTokenRequests() {
+        assertNull(converter.convert(tokenRequest(AuthorizationGrantType.CLIENT_CREDENTIALS.value, "client-123")))
+    }
+
+    @Test
     fun ignoresRequestsThatCarryAClientSecret() {
         val request = deviceAuthorizationRequest("client-123").apply { addParameter("client_secret", "secret") }
+
+        assertNull(converter.convert(request))
+    }
+
+    @Test
+    fun ignoresRequestsThatCarryAClientAssertion() {
+        val request = tokenRequest(AuthorizationGrantType.TOKEN_EXCHANGE.value, "client-123").apply {
+            addParameter("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer")
+            addParameter("client_assertion", "assertion")
+        }
+
+        assertNull(converter.convert(request))
+    }
+
+    @Test
+    fun ignoresRequestsThatCarryClientAuthenticationInTheAuthorizationHeader() {
+        val request = tokenRequest(AuthorizationGrantType.TOKEN_EXCHANGE.value, "client-123").apply {
+            addHeader("Authorization", "Basic Y2xpZW50LTEyMzpzZWNyZXQ=")
+        }
 
         assertNull(converter.convert(request))
     }

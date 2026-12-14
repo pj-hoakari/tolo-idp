@@ -21,10 +21,10 @@ import dev.usbharu.toloidp.scope.IdpScopes
 import dev.usbharu.toloidp.security.CameraDeviceAuthorizationRequestConverter
 import dev.usbharu.toloidp.security.CappedRefreshTokenGenerator
 import dev.usbharu.toloidp.security.CodeClaimStore
-import dev.usbharu.toloidp.security.DeviceFlowPublicClientAuthenticationConverter
 import dev.usbharu.toloidp.security.DeviceAuthorizationResponseHandler
-import dev.usbharu.toloidp.security.DeviceFlowPublicClientAuthenticationProvider
 import dev.usbharu.toloidp.security.JtiDenylistRepository
+import dev.usbharu.toloidp.security.PublicClientAuthenticationConverter
+import dev.usbharu.toloidp.security.PublicClientAuthenticationProvider
 import dev.usbharu.toloidp.security.RefreshAwareOAuth2AuthorizationService
 import dev.usbharu.toloidp.security.RefreshStateStore
 import dev.usbharu.toloidp.security.SingleUseAuthorizationCodeAuthenticationProvider
@@ -227,13 +227,13 @@ class SecurityConfig {
             authorizationServer
                 .clientAuthentication { clientAuthentication ->
                     clientAuthentication.authenticationConverter(
-                        DeviceFlowPublicClientAuthenticationConverter(
+                        PublicClientAuthenticationConverter(
                             settings.deviceAuthorizationEndpoint,
                             settings.tokenEndpoint,
                         ),
                     )
                     clientAuthentication.authenticationProvider(
-                        DeviceFlowPublicClientAuthenticationProvider(registeredClientRepository),
+                        PublicClientAuthenticationProvider(registeredClientRepository),
                     )
                 }
                 .deviceAuthorizationEndpoint { deviceAuthorizationEndpoint ->
