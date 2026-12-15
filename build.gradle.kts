@@ -78,12 +78,15 @@ kotlin {
     }
 }
 
+val testForks = providers.gradleProperty("testForks").orNull?.toInt()?.coerceIn(1, 4) ?: 1
+
 tasks.withType<Test> {
     useJUnitPlatform {
         if (providers.gradleProperty("unitOnly").isPresent) {
             includeTags("unit")
         }
     }
+    maxParallelForks = testForks
 }
 
 val pitestSmoke = providers.gradleProperty("pitestSmoke").isPresent

@@ -1,6 +1,6 @@
 # CI とリリース手順
 
-PR と main 更新では JVM／Native × amd64／arm64 の4通りを検証します。リリース時も同じ検証を行い、全ジョブ成功後に Native と JVM のイメージを GHCR へ公開します。
+PR と main 更新では JVM／Native × amd64／arm64 の4通りを検証します。各組み合わせでビルドとテスト、イメージビルド、実行検証を行います。リリース時も同じ検証を行い、全ジョブ成功後に Native と JVM のイメージを GHCR へ公開します。
 
 ## 検証
 
@@ -25,7 +25,7 @@ git push origin v1.2.3
 
 手動再実行では GitHub Actions の `Build and publish container image` で対象タグを選択してください。ブランチを選んだ実行はバージョン解決で失敗します。
 
-検証済みイメージを runtime・architecture ごとの artifact に保存し、runtime ごとの公開ジョブで読み込みます。それぞれの GHCR package に実行 ID・architecture 付きの一時タグで push し、その digest から multi-arch manifest を直接作ります。Dockerfile によるラップや再ビルド、別の Buildpacks package への公開は行いません。artifact は1日で削除します。
+検証済みイメージを runtime・architecture ごとの artifact に保存し、runtime ごとの公開ジョブで読み込みます。それぞれの GHCR package に実行 ID・architecture 付きの一時タグで push し（amd64／arm64 は並列に push）、その digest から multi-arch manifest を直接作ります。Dockerfile によるラップや再ビルド、別の Buildpacks package への公開は行いません。artifact は1日で削除します。
 
 | 項目 | 内容 |
 |---|---|
