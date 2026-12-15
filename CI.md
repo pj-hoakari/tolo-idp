@@ -1,10 +1,12 @@
 # CI とリリース手順
 
-PR と main 更新では JVM／Native × amd64／arm64 の4通りを検証します。リリース時も同じ検証を行い、全ジョブ成功後に Native と JVM のイメージを GHCR へ公開します。
+PR と main 更新では JVM／Native × amd64／arm64 の4通りを検証します。各組み合わせでビルドとテスト、イメージビルド、実行検証を行います。リリース時も同じ検証を行い、全ジョブ成功後に Native と JVM のイメージを GHCR へ公開します。
 
 ## 検証
 
 JVM は `Dockerfile` 内でソースからビルドします。Native は Gradle `bootBuildImage` の成果物を直接使用します。Java／Kotlin のコンパイル対象は24、Native コンパイラは Buildpacks 内の GraalVM 25、CPU 指定は `-march=compatibility` です。
+
+Native ビルドでは、Buildpacks のビルドキャッシュを `build/native-build-cache` に bind mount し、アーキテクチャとコミット SHA をキーに GitHub Actions キャッシュへ保存・復元します。フォークからの pull request では既存のローカル volume キャッシュを使います。
 
 Native のビルド環境には十分なメモリを用意してください。ローカルでは Docker VM の12GiB割り当てを使用し、6GiBではビルドが失敗しました。
 
@@ -25,7 +27,7 @@ git push origin v1.2.3
 
 手動再実行では GitHub Actions の `Build and publish container image` で対象タグを選択してください。ブランチを選んだ実行はバージョン解決で失敗します。
 
-検証済みイメージを runtime・architecture ごとの artifact に保存し、runtime ごとの公開ジョブで読み込みます。それぞれの GHCR package に実行 ID・architecture 付きの一時タグで push し、その digest から multi-arch manifest を直接作ります。Dockerfile によるラップや再ビルド、別の Buildpacks package への公開は行いません。artifact は1日で削除します。
+検証済みイメージを runtime・architecture ごとの artifact に保存し、runtime ごとの公開ジョブで読み込みます。それぞれの GHCR package に実行 ID・architecture 付きの一時タグで push し（amd64／arm64 は並列に push）、その digest から multi-arch manifest を直接作ります。Dockerfile によるラップや再ビルド、別の Buildpacks package への公開は行いません。artifact は1日で削除します。
 
 | 項目 | 内容 |
 |---|---|

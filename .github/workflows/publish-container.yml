@@ -78,14 +78,36 @@ jobs:
         run: |
           set -euo pipefail
           run_tag="build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          sources=()
-          for arch in amd64 arm64; do
+          arches=(amd64 arm64)
+          tmp_dir=$(mktemp -d)
+          trap 'rm -rf "$tmp_dir"' EXIT
+          for arch in "${arches[@]}"; do
             docker image load --input "build/ci-images/${IMAGE_RUNTIME}-${arch}/image.tar"
-            source="$IMAGE:$run_tag-$arch"
-            docker image tag "tolo-idp-ci:$IMAGE_RUNTIME-$arch" "$source"
-            docker image push "$source"
-            digest=$(docker buildx imagetools inspect "$source" --format '{{.Manifest.Digest}}')
-            sources+=("$IMAGE@$digest")
+            docker image tag "tolo-idp-ci:$IMAGE_RUNTIME-$arch" "$IMAGE:$run_tag-$arch"
+          done
+          push_pids=()
+          for arch in "${arches[@]}"; do
+            (
+              source="$IMAGE:$run_tag-$arch"
+              docker image push "$source" > "$tmp_dir/push-$arch.log" 2>&1
+              docker buildx imagetools inspect "$source" --format '{{.Manifest.Digest}}' > "$tmp_dir/digest-$arch"
+            ) &
+            push_pids+=("$!")
+          done
+          failed=0
+          for pid in "${push_pids[@]}"; do
+            wait "$pid" || failed=1
+          done
+          if (( failed )); then
+            for arch in "${arches[@]}"; do
+              echo "== ${IMAGE_RUNTIME} ${arch} =="
+              cat "$tmp_dir/push-$arch.log" 2>/dev/null || true
+            done
+            exit 1
+          fi
+          sources=()
+          for arch in "${arches[@]}"; do
+            sources+=("$IMAGE@$(cat "$tmp_dir/digest-$arch")")
           done
           tags=(--tag "$IMAGE:$VERSION" --tag "$IMAGE:sha-${GITHUB_SHA:0:7}")
           if [[ "$VERSION" != *-* ]]; then tags+=(--tag "$IMAGE:latest"); fi
