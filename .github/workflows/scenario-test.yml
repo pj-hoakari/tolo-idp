@@ -39,9 +39,6 @@ jobs:
 
   scenario:
     needs: [lint, unit-test]
-    permissions:
-      contents: read
-      packages: write
     uses: ./.github/workflows/build-test.yml
 
   ci-status:

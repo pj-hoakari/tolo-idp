@@ -14,7 +14,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   image:
@@ -38,6 +37,7 @@ jobs:
       IMAGE_PLATFORM: linux/${{ matrix.platform.arch }}
       RELEASE_VERSION: ${{ inputs.version }}
       CI_PRODUCTION_KEY_DIRECTORY: ${{ github.workspace }}/build/ci-key
+      NATIVE_BUILD_CACHE_ENABLED: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -74,18 +74,20 @@ jobs:
           fi
           grep -Eq 'tests="[1-9][0-9]*"' "$result"
 
-      - name: Log in to GitHub Container Registry for Native build cache
-        if: matrix.runtime == 'native' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+      - name: Prepare Native Buildpacks cache directory
+        if: matrix.runtime == 'native' && env.NATIVE_BUILD_CACHE_ENABLED == 'true'
+        run: mkdir -p build/native-build-cache
+
+      - name: Restore Native Buildpacks cache
+        if: matrix.runtime == 'native' && env.NATIVE_BUILD_CACHE_ENABLED == 'true'
+        id: native-build-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          path: build/native-build-cache
+          key: native-build-cache-v1-${{ matrix.platform.arch }}-${{ github.sha }}
 
       - name: Build Native image with Buildpacks
         if: matrix.runtime == 'native'
-        env:
-          NATIVE_BUILD_CACHE_ENABLED: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           args=(
             --no-daemon
@@ -95,10 +97,16 @@ jobs:
             "--imagePlatform=$IMAGE_PLATFORM"
           )
           if [[ "$NATIVE_BUILD_CACHE_ENABLED" == "true" ]]; then
-            cache_image="ghcr.io/${GITHUB_REPOSITORY,,}-native-build-cache:${IMAGE_PLATFORM##*/}"
-            args+=("-PnativeBuildCacheImage=$cache_image")
+            args+=("-PnativeBuildCacheDir=$GITHUB_WORKSPACE/build/native-build-cache")
           fi
           ./gradlew bootBuildImage "${args[@]}"
+
+      - name: Save Native Buildpacks cache
+        if: matrix.runtime == 'native' && env.NATIVE_BUILD_CACHE_ENABLED == 'true' && steps.native-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: build/native-build-cache
+          key: native-build-cache-v1-${{ matrix.platform.arch }}-${{ github.sha }}
 
       - name: Set up Docker Buildx
         if: matrix.runtime == 'jvm'
