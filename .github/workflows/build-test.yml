@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 jobs:
   image:
@@ -73,14 +74,31 @@ jobs:
           fi
           grep -Eq 'tests="[1-9][0-9]*"' "$result"
 
+      - name: Log in to GitHub Container Registry for Native build cache
+        if: matrix.runtime == 'native' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Build Native image with Buildpacks
         if: matrix.runtime == 'native'
-        run: >-
-          ./gradlew bootBuildImage --no-daemon
-          "-PimageRuntime=$IMAGE_RUNTIME"
-          "-PreleaseVersion=$RELEASE_VERSION"
-          "--imageName=$TOLO_IDP_IMAGE"
-          "--imagePlatform=$IMAGE_PLATFORM"
+        env:
+          NATIVE_BUILD_CACHE_ENABLED: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          args=(
+            --no-daemon
+            "-PimageRuntime=$IMAGE_RUNTIME"
+            "-PreleaseVersion=$RELEASE_VERSION"
+            "--imageName=$TOLO_IDP_IMAGE"
+            "--imagePlatform=$IMAGE_PLATFORM"
+          )
+          if [[ "$NATIVE_BUILD_CACHE_ENABLED" == "true" ]]; then
+            cache_image="ghcr.io/${GITHUB_REPOSITORY,,}-native-build-cache:${IMAGE_PLATFORM##*/}"
+            args+=("-PnativeBuildCacheImage=$cache_image")
+          fi
+          ./gradlew bootBuildImage "${args[@]}"
 
       - name: Set up Docker Buildx
         if: matrix.runtime == 'jvm'

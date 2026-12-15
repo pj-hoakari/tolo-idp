@@ -184,6 +184,14 @@ tasks.named<BootBuildImage>("bootBuildImage") {
     environment.put("BP_NATIVE_IMAGE", "true")
     val extraNativeArguments = providers.gradleProperty("nativeImageExtraBuildArguments").getOrElse("")
     environment.put("BP_NATIVE_IMAGE_BUILD_ARGUMENTS", "-march=compatibility $extraNativeArguments".trim())
+    val nativeBuildCacheImage = providers.gradleProperty("nativeBuildCacheImage").orNull
+    if (!nativeBuildCacheImage.isNullOrBlank()) {
+        buildCache {
+            image {
+                name.set(nativeBuildCacheImage)
+            }
+        }
+    }
 }
 
 kover {

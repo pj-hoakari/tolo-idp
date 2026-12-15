@@ -6,6 +6,8 @@ PR と main 更新では JVM／Native × amd64／arm64 の4通りを検証しま
 
 JVM は `Dockerfile` 内でソースからビルドします。Native は Gradle `bootBuildImage` の成果物を直接使用します。Java／Kotlin のコンパイル対象は24、Native コンパイラは Buildpacks 内の GraalVM 25、CPU 指定は `-march=compatibility` です。
 
+Native ビルドでは、書き込み可能な `GITHUB_TOKEN` を利用できる実行時にだけ、Buildpacks のビルドキャッシュを GHCR のアーキテクチャ別イメージ（`ghcr.io/<repository>-native-build-cache:<arch>`）へ保存して再利用します。フォークからの pull request では既存のローカル volume キャッシュを使います。
+
 Native のビルド環境には十分なメモリを用意してください。ローカルでは Docker VM の12GiB割り当てを使用し、6GiBではビルドが失敗しました。
 
 各ジョブは専用 Compose project で PostgreSQL・Redis・relation-stub を起動し、Gradle build と OIDC／Token Exchange シナリオを実行します。JVM は `docker-compose.dev-jvm.yaml`、Native は `docker-compose.dev-native.yaml` を使い、`TOLO_IDP_IMAGE` に検証対象イメージを指定します。実行ファイルの形式とコンテナの実プロセスも確認します。
