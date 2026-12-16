@@ -263,11 +263,13 @@ hint が IdP の発行した最新の ID Token でない場合、未登録の `p
 
 ### 5.1.1 Refresh Token
 
-`refresh_token` grant を登録した confidential client には、Authorization Code フローで Refresh Token も発行する。OAuth2 と OIDC の両方を対象とし、更新時のブラウザセッションは不要とする。OIDC の場合は更新レスポンスに ID Token も含める。
+`refresh_token` grant を登録した confidential client には、Authorization Code フローで Refresh Token も発行する。public client（`client-authentication-methods: none`）には、DPoP proof を提示した Authorization Code フローと Refresh Token フローに限り、同じ DPoP 鍵（`cnf.jkt`）に束縛した Refresh Token を発行する。public client が DPoP proof を提示しない Authorization Code フローでは従来どおり Bearer access token のみを発行し、Refresh Token は発行しない。OAuth2 と OIDC の両方を対象とし、更新時のブラウザセッションは不要とする。OIDC の場合は更新レスポンスに ID Token も含める。
 
 更新には発行先 client の認証を必須とする。元の認可リクエストの tenant resource と audience を維持し、client policy、relation membership、要求 scope を再検証する。relation の参照には 10.6 のキャッシュ方針を適用する。scope 省略時は元の認可 scope、指定時は元の scope の部分集合のみ許可する。許可外 scope は `invalid_scope` とし、暗黙に縮小しない。
 
-開発用 client は Refresh Token の TTL を1時間、`reuse-refresh-tokens=false` とし、更新成功ごとに新しい Refresh Token を発行する。置き換え済み・期限切れ・未知の Refresh Token は `invalid_grant` とする。旧 token の再利用による token family 全体の失効は行わない。
+public client の Refresh では、`DPoP` ヘッダの proof を必須とし、access token の `cnf.jkt` と proof の JWK thumbprint が一致しなければ `invalid_dpop_proof` とする。欠落・不正な `cnf.jkt` の付与も `invalid_dpop_proof` とする。
+
+開発用 client は Refresh Token の TTL を1時間、`reuse-refresh-tokens=false` とし、更新成功ごとに新しい Refresh Token を発行する。置き換え済み・期限切れ・未知の Refresh Token は `invalid_grant` とする。旧 token の再利用による token family 全体の失効は行わない（デバイス認可の再利用検知・一時失効は別項に従う）。
 
 `offline_access` scope、およびログアウトに連動した Refresh Token の失効は現時点では提供しない。Refresh Token と access token の明示的な revocation は17節に従う。Token Exchange では Refresh Token を発行せず、event_access の再取得には有効な tenant_access を使う。
 
