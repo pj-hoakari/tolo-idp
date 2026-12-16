@@ -25,6 +25,7 @@ import dev.usbharu.toloidp.security.DeviceAuthorizationResponseHandler
 import dev.usbharu.toloidp.security.JtiDenylistRepository
 import dev.usbharu.toloidp.security.PublicClientAuthenticationConverter
 import dev.usbharu.toloidp.security.PublicClientAuthenticationProvider
+import dev.usbharu.toloidp.security.PublicClientRefreshTokenGenerator
 import dev.usbharu.toloidp.security.RefreshAwareOAuth2AuthorizationService
 import dev.usbharu.toloidp.security.RefreshStateStore
 import dev.usbharu.toloidp.security.SingleUseAuthorizationCodeAuthenticationProvider
@@ -856,7 +857,10 @@ class SecurityConfig {
         }
         return DelegatingOAuth2TokenGenerator(
             jwtGenerator,
-            CappedRefreshTokenGenerator(refreshTokenDelegate, deviceGrantRepository),
+            PublicClientRefreshTokenGenerator(
+                CappedRefreshTokenGenerator(refreshTokenDelegate, deviceGrantRepository),
+                deviceGrantRepository,
+            ),
         )
     }
 

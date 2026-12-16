@@ -20,11 +20,14 @@ import org.springframework.security.core.Authentication
 import org.springframework.security.oauth2.core.AuthorizationGrantType
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException
 import org.springframework.security.oauth2.core.OAuth2Error
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames
+import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.oauth2.server.authorization.OAuth2TokenType
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2TokenExchangeAuthenticationToken
 import org.springframework.security.oauth2.server.authorization.token.JwtEncodingContext
+import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenContext
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenCustomizer
 import org.springframework.stereotype.Component
 import java.time.Duration
@@ -139,11 +142,6 @@ class ToloJwtCustomizer(
         if (grantType.value !in policy.allowedGrantTypes) {
             throw OAuth2AuthenticationException(OAuth2Error("unauthorized_client"))
         }
-        if (grantType == AuthorizationGrantType.REFRESH_TOKEN &&
-            policy.clientType != ClientType.CONFIDENTIAL
-        ) {
-            throw OAuth2AuthenticationException(OAuth2Error("unauthorized_client"))
-        }
         log.structuredDebug(
             "Tenant access client policy loaded",
             "event" to "tenant_access_client_policy_loaded",
@@ -218,6 +216,8 @@ class ToloJwtCustomizer(
             throw OAuth2AuthenticationException(OAuth2Error("invalid_grant"))
         }
 
+        bindDPoPIfPresent(context, policy)
+
         val now = Instant.now()
         context.claims
             .audience(listOf(audience))
@@ -240,6 +240,31 @@ class ToloJwtCustomizer(
             "result" to "success",
         )
         log.structuredTrace("Tenant access JWT customization completed", "event" to "tenant_access_jwt_customization_completed", "client_id" to clientId, "tenant_id" to tenantResource.tenantId)
+    }
+
+    /**
+     * Adds `cnf.jkt` to tokens issued to public clients when a DPoP proof is present.
+     * The framework has already verified the proof before it reaches the token context.
+     * Refresh tokens for public clients are issued only when the proof is present, so a
+     * public-client Refresh Token grant without a DPoP proof is rejected here.
+     */
+    private fun bindDPoPIfPresent(context: JwtEncodingContext, policy: ClientPolicy) {
+        if (policy.clientType != ClientType.PUBLIC) return
+        val proof = context.get<Jwt>(OAuth2TokenContext.DPOP_PROOF_KEY)
+        if (proof == null) {
+            if (context.authorizationGrantType == AuthorizationGrantType.REFRESH_TOKEN) {
+                log.structuredWarn(
+                    "Public client access token rejected without DPoP proof",
+                    "event" to "public_client_dpop_proof_missing",
+                    "client_id" to context.registeredClient.clientId,
+                    "failure_reason" to "invalid_dpop_proof",
+                )
+                throw OAuth2AuthenticationException(OAuth2Error(OAuth2ErrorCodes.INVALID_DPOP_PROOF))
+            }
+            return
+        }
+        val jkt = DPoPProofs.thumbprint(proof)
+        context.claims.claim("cnf", linkedMapOf("jkt" to jkt))
     }
 
     private fun customizeRegistration(
@@ -333,6 +358,8 @@ class ToloJwtCustomizer(
         }
         val audience = tokenExchange.audiences.singleOrNull()
             ?: throw OAuth2AuthenticationException(OAuth2Error("invalid_target"))
+
+        bindDPoPIfPresent(context, policy)
 
         val now = Instant.now()
         context.claims

@@ -36,6 +36,7 @@ import org.springframework.security.oauth2.server.authorization.client.Registere
 import org.springframework.security.oauth2.server.authorization.context.AuthorizationServerContextHolder
 import org.springframework.security.oauth2.server.authorization.settings.OAuth2TokenFormat
 import org.springframework.security.oauth2.server.authorization.token.DefaultOAuth2TokenContext
+import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenContext
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenGenerator
 import org.springframework.transaction.TransactionException
 import org.springframework.transaction.annotation.Transactional
@@ -274,9 +275,10 @@ open class SpecTokenExchangeAuthenticationProvider(
                 fail("invalid_grant", ex.reason)
             }
 
+            val dPoPProof = verifyDPoPProof(tokenExchange, claims)
             val principal = subjectAuthorization.getAttribute<Authentication>(java.security.Principal::class.java.name)
                 ?: fail("invalid_grant", "token_revoked")
-            val tokenContext = DefaultOAuth2TokenContext.builder()
+            val tokenContextBuilder = DefaultOAuth2TokenContext.builder()
                 .registeredClient(registeredClient)
                 .authorization(subjectAuthorization)
                 .principal(principal)
@@ -285,7 +287,10 @@ open class SpecTokenExchangeAuthenticationProvider(
                 .tokenType(OAuth2TokenType.ACCESS_TOKEN)
                 .authorizationGrantType(AuthorizationGrantType.TOKEN_EXCHANGE)
                 .authorizationGrant(tokenExchange)
-                .build()
+            if (dPoPProof != null) {
+                tokenContextBuilder.put(OAuth2TokenContext.DPOP_PROOF_KEY, dPoPProof)
+            }
+            val tokenContext = tokenContextBuilder.build()
             val generatedAccessToken = tokenGenerator.generate(tokenContext)
                 ?: fail("server_error", "token_generation_failed")
             val accessToken = toAccessToken(registeredClient, generatedAccessToken, issuedScopes)
@@ -373,18 +378,51 @@ open class SpecTokenExchangeAuthenticationProvider(
         throw OAuth2AuthenticationException(OAuth2Error("invalid_client"))
     }
 
+    private fun verifyDPoPProof(
+        tokenExchange: OAuth2TokenExchangeAuthenticationToken,
+        subjectClaims: Map<String, Any?>,
+    ): Jwt? {
+        val proof = try {
+            DPoPProofs.verifyIfPresent(tokenExchange.additionalParameters)
+        } catch (ex: OAuth2AuthenticationException) {
+            fail("invalid_dpop_proof", "dpop_proof_invalid")
+        }
+        val subjectJkt = (subjectClaims["cnf"] as? Map<*, *>)?.get("jkt") as? String
+        if (subjectJkt != null) {
+            if (proof == null) {
+                fail("invalid_dpop_proof", "dpop_proof_required")
+            }
+            val proofJkt = try {
+                DPoPProofs.thumbprint(proof)
+            } catch (ex: OAuth2AuthenticationException) {
+                fail("invalid_dpop_proof", "dpop_proof_invalid")
+            }
+            if (proofJkt != subjectJkt) {
+                fail("invalid_dpop_proof", "dpop_proof_jkt_mismatch")
+            }
+        }
+        return proof
+    }
+
     private fun toAccessToken(
         registeredClient: RegisteredClient,
         token: OAuth2Token,
         scopes: Set<String>,
-    ): OAuth2AccessToken =
-        OAuth2AccessToken(
-            OAuth2AccessToken.TokenType.BEARER,
+    ): OAuth2AccessToken {
+        val cnf = (token as? Jwt)?.claims?.get("cnf") as? Map<*, *>
+        val tokenType = if (cnf?.get("jkt") is String) {
+            OAuth2AccessToken.TokenType.DPOP
+        } else {
+            OAuth2AccessToken.TokenType.BEARER
+        }
+        return OAuth2AccessToken(
+            tokenType,
             token.tokenValue,
             token.issuedAt,
             token.expiresAt,
             scopes,
         )
+    }
 
     private fun isDenied(jti: String?): Boolean {
         if (jti == null) {
