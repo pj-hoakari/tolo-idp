@@ -33,7 +33,7 @@ repositories {
 }
 
 dependencies {
-    implementation(platform("com.google.cloud:spring-cloud-gcp-dependencies:8.4.1"))
+    implementation(platform("com.google.cloud:spring-cloud-gcp-dependencies:9.0.0"))
     developmentOnly("org.springframework.boot:spring-boot-h2console")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-data-jdbc")
