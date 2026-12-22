@@ -110,7 +110,7 @@ challenge が未知・期限切れ・認証済みの場合と本文が不正な�
 
 ログイン時のユーザー検索・存在確認・作成・更新・削除には tenantId を必須とする。ログインでは challenge から決めた tenant を使う。tenantId のない username 単独の検索は拒否する。パスワードは同じ username でもテナントごとに独立し、無効なユーザーはログインできない。ログインのユーザー別レート制限も challenge から決めた tenantId と username の組ごとに分離する。challenge が未知・期限切れ・認証済みの要求には、IP 単位の制限だけを適用する。
 
-開発用 seed は `tolo-idp.seed.users-file` が指す JSON で定義する。既定の `classpath:seed/users.json` は `(0123456789abcdef, user-123)` を作り、その内部主キーは `71c68dc1-2c72-45ac-a191-1c47c1551011` とする。Relation Service 側の seed userId もこの内部主キーとする。seed のユーザーは `/api/signup` と同じ検証・パスワードハッシュ化・権限付与で作成し、JSON の `id` は必須の canonical UUID とする。
+開発用 seed は `tolo-idp.seed.users-file` が指す JSON で定義する。dev-jvm / dev-native が指定する `classpath:seed/users.json` は `(0123456789abcdef, user-123)` を作り、その内部主キーは `71c68dc1-2c72-45ac-a191-1c47c1551011` とする。Relation Service 側の seed userId もこの内部主キーとする。seed のユーザーは `/api/signup` と同じ検証・パスワードハッシュ化・権限付与で作成し、JSON の `id` は必須の canonical UUID とする。
 
 V6 は未リリースの開発用スキーマ変更としてユーザーテーブルを作り直す。旧テーブルには tenantId がないため所属を推測せず、旧ユーザー・権限・対応する authorization / consent・relation cache を削除する。開発用ユーザーは seed で再作成する。DB 以外の移行・旧識別方式との互換性対応は行わない。
 
@@ -1372,7 +1372,7 @@ tolo-idp.relation.read-timeout=3s
 tolo-idp.relation.cache.ttl=5m
 tolo-idp.relation.cache.admin-subjects=[]
 tolo-idp.seed.enabled=false
-tolo-idp.seed.users-file=classpath:seed/users.json
+tolo-idp.seed.users-file=（seed を有効にするときは必須。dev-jvm / dev-native は classpath:seed/users.json）
 tolo-idp.clients.client-123.tenant-access-ttl=15m
 tolo-idp.clients.client-123.event-access-ttl=10m
 ```
@@ -1417,7 +1417,7 @@ DB スキーマの V5 で `idp_client_policy` テーブルを削除する。旧�
 
 ### 22.3 seed ユーザー
 
-seed data が有効な場合、IdP は `tolo-idp.seed.users-file` が指す JSON を起動時に読み、ユーザーを作成する。既定は `classpath:seed/users.json` とする。`seed.enabled=false` の場合はファイルを読まない。
+seed data が有効な場合、IdP は `tolo-idp.seed.users-file` が指す JSON を起動時に読み、ユーザーを作成する。dev-jvm / dev-native は `classpath:seed/users.json` を指定する。それ以外のプロファイルに既定値はなく、seed を有効にして `users-file` を指定しない場合は起動に失敗する。`seed.enabled=false` の場合はファイルを読まない。
 
 ```json
 {
