@@ -1,5 +1,6 @@
 package dev.usbharu.toloidp.security
 
+import dev.usbharu.toloidp.audit.AuditEventType
 import dev.usbharu.toloidp.audit.AuditService
 import dev.usbharu.toloidp.audit.TokenAuditEvent
 import dev.usbharu.toloidp.user.IdpUserDetailsManager
@@ -318,6 +319,7 @@ class ToloJwtCustomizer(
             .claim("token_use", TOKEN_USE_REGISTRATION)
         auditService.record(
             TokenAuditEvent(
+                eventType = AuditEventType.REGISTRATION_TOKEN_ISSUED,
                 clientId = clientId,
                 subject = subject,
                 requestedTokenUse = TOKEN_USE_REGISTRATION,

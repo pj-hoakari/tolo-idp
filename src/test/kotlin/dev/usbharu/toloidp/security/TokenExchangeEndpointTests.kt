@@ -170,6 +170,7 @@ class TokenExchangeEndpointTests(
         assertEquals(dev.usbharu.toloidp.user.IdpUserDetailsManager.DEVELOPMENT_USER_ID, audit["subject"])
         assertEquals(TOKEN_USE_TENANT_ACCESS, audit["source_token_use"])
         assertEquals(TOKEN_USE_EVENT_ACCESS, audit["requested_token_use"])
+        assertEquals("token_exchange", audit["event_type"])
         assertEquals("tenant-a", audit["tenant_id"])
         assertEquals("event-1", audit["event_id"])
         assertEquals("events.read", audit["issued_scope"])
@@ -206,6 +207,7 @@ class TokenExchangeEndpointTests(
         assertEquals(PUBLIC_POLICY_CLIENT_ID, audit["client_id"])
         assertEquals(TOKEN_USE_TENANT_ACCESS, audit["source_token_use"])
         assertEquals(TOKEN_USE_EVENT_ACCESS, audit["requested_token_use"])
+        assertEquals("token_exchange", audit["event_type"])
         assertEquals("events.read", audit["issued_scope"])
         assertNotNull(audit["issued_jti"])
     }
@@ -1083,6 +1085,7 @@ class TokenExchangeEndpointTests(
                     "client_id" to it.clientId,
                     "subject" to it.subject,
                     "source_token_use" to it.sourceTokenUse,
+                    "event_type" to it.eventType,
                     "requested_token_use" to it.requestedTokenUse,
                     "requested_audience" to it.requestedAudience,
                     "requested_resource" to it.requestedResource,

@@ -1,5 +1,8 @@
 package dev.usbharu.toloidp.security
 
+import dev.usbharu.toloidp.audit.AuditEventType
+import dev.usbharu.toloidp.audit.AuditService
+import dev.usbharu.toloidp.audit.TokenAuditEvent
 import dev.usbharu.toloidp.logging.structuredInfo
 import dev.usbharu.toloidp.logging.structuredWarn
 import dev.usbharu.toloidp.resource.ResourceParser
@@ -29,6 +32,7 @@ class SignupController(
     private val resourceParser: ResourceParser,
     private val challenges: LoginChallenges,
     private val registeredClientRepository: RegisteredClientRepository,
+    private val auditService: AuditService,
     private val clock: Clock,
     transactionManager: PlatformTransactionManager,
 ) {
@@ -62,6 +66,15 @@ class SignupController(
                 if (!challenges.authenticate(request.challenge, loginId, created.id)) {
                     reject(HttpStatus.BAD_REQUEST, "Invalid login challenge", tenantId, "login_challenge_invalid")
                 }
+                auditService.recordInCurrentTransaction(
+                    TokenAuditEvent(
+                        eventType = AuditEventType.USER_REGISTERED,
+                        clientId = clientId,
+                        subject = created.id,
+                        tenantId = tenantId,
+                        result = "success",
+                    ),
+                )
                 created
             }!!
         } catch (_: UserAlreadyExistsException) {

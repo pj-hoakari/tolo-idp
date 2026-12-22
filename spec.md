@@ -200,7 +200,7 @@ challenge は、scope が `tenant.join` だけの認可要求（11.3）で発行
 
 challenge が不正な場合と本文が不正な場合は `400 Bad Request`、同じ tenant に同じ `username` がある場合は `409 Conflict` とする。別の tenant には同じ `username` を登録できる。
 
-サインアップは構造化ログ `user_registered` と `signup_completed` に記録し、拒否は `signup_rejected` に理由を付けて記録する。
+サインアップは監査ログ（19 節）と、構造化ログ `user_registered`、`signup_completed` に記録し、拒否は `signup_rejected` に理由を付けて記録する。
 
 ### 4.2 ログアウト
 
@@ -1190,6 +1190,7 @@ Token Exchange と Token Revocation は認可境界であるため、成功・�
 
 ```text
 timestamp
+event_type
 request_id
 client_id
 subject
@@ -1212,7 +1213,20 @@ issued_jti
 現行実装では Token Exchange の監査ログを DB の `idp_audit_log` と logger `audit.token` に記録する。
 Token Revocation も同じ `idp_audit_log` と logger `audit.token` に記録する。
 registration token の発行（RegistrationTokenIssued）も同じ `idp_audit_log` と logger `audit.token` に記録する。`requested_token_use` は `registration`、`tenant_id` は認可要求の tenant、`issued_jti` は発行した token の `jti` とする。
-サインアップ（UserRegistered）は 4.1.5 の構造化ログ `user_registered` に記録し、`idp_audit_log` には記録しない。
+サインアップ（UserRegistered）の成功も同じ `idp_audit_log` と logger `audit.token` に記録する。`client_id` は認可要求の client、`subject` は作成したユーザーの `sub`、`tenant_id` は認可要求の tenant とし、`requested_token_use` は null とする。監査ログはユーザー作成と同じトランザクションで `idp_audit_log` に書き、書き込みに失敗したらサインアップ全体を取り消す。拒否したサインアップは `idp_audit_log` に記録せず、4.1.5 の構造化ログ `signup_rejected` に記録する。
+
+`event_type` は記録の種類を表し、次のいずれかとする。
+
+| `event_type` | 記録する操作 |
+|---|---|
+| `token_exchange` | Token Exchange |
+| `token_revocation` | Token Revocation |
+| `registration_token_issued` | registration token の発行 |
+| `device_authorization_approved` | device authorization の承認 |
+| `device_authorization_revoked` | device authorization の失効 |
+| `user_registered` | サインアップ |
+| `unknown` | `event_type` を書き込まない旧バージョンの記録と、移行時に種類を判別できなかった記録 |
+
 Revocation の場合、`requested_token_use` は `revocation`、`issued_jti` は失効対象の
 `jti` とする。Refresh Token の revocation では `source_token_use=refresh_token`、`issued_jti=null` とし、token 本体を含めない。
 

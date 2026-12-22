@@ -1,5 +1,6 @@
 package dev.usbharu.toloidp.security
 
+import dev.usbharu.toloidp.audit.AuditEventType
 import dev.usbharu.toloidp.audit.AuditService
 import dev.usbharu.toloidp.audit.TokenAuditEvent
 import dev.usbharu.toloidp.relation.RelationService
@@ -98,7 +99,7 @@ class SpecTokenExchangeAuthenticationProviderAuditFailureTests {
     }
 
     private fun anyAuditEvent(): TokenAuditEvent =
-        any(TokenAuditEvent::class.java) ?: TokenAuditEvent(result = "failure")
+        any(TokenAuditEvent::class.java) ?: TokenAuditEvent(eventType = AuditEventType.TOKEN_EXCHANGE, result = "failure")
 
     private fun provider(auditService: AuditService): SpecTokenExchangeAuthenticationProvider =
         SpecTokenExchangeAuthenticationProvider(

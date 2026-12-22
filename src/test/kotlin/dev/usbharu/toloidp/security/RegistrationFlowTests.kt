@@ -76,6 +76,14 @@ class RegistrationFlowTests(
         assertEquals(listOf("ROLE_USER"), created.authorities.map { it.authority })
         assertTrue(passwordEncoder.matches("correct horse", created.password))
         assertFalse(users.userExists("tenant-a", username))
+        val audit = jdbc.queryForList("SELECT * FROM idp_audit_log WHERE event_type = 'user_registered' AND subject = ?", subject).single()
+        assertEquals("client-123", audit["client_id"])
+        assertEquals(NEW_TENANT, audit["tenant_id"])
+        assertEquals("success", audit["result"])
+        assertNull(audit["requested_token_use"])
+        val payload = jdbc.queryForObject("SELECT payload FROM idp_audit_log WHERE id = ?", String::class.java, audit["id"])!!
+        assertEquals("user_registered", json.readTree(payload)["eventType"].stringValue())
+        listOf("correct horse", created.password!!, challenge).forEach { assertFalse(payload.contains(it)) }
 
         val tokens = exchange(mvc.perform(resumeAuthorization(challenge, session)))
         assertNull(tokens["id_token"])
@@ -169,7 +177,9 @@ class RegistrationFlowTests(
         val username = uniqueUsername()
         mvc.perform(signupRequest(mvc.challengeFrom(authorize()), username)).andExpect(status().isCreated)
         val challenge = mvc.challengeFrom(authorize())
+        val registered = registrationAuditCount(NEW_TENANT)
         mvc.perform(signupRequest(challenge, username)).andExpect(status().isConflict)
+        assertEquals(registered, registrationAuditCount(NEW_TENANT))
         mvc.perform(signupRequest(mvc.challengeFrom(authorize(resource = "https://api.example.com/tenants/tenant-c")), username))
             .andExpect(status().isCreated)
     }
@@ -320,6 +330,10 @@ class RegistrationFlowTests(
         assertEquals("request-state", parameters.getFirst("state"))
         return location
     }
+
+    private fun registrationAuditCount(tenant: String): Int = jdbc.queryForObject(
+        "SELECT COUNT(*) FROM idp_audit_log WHERE event_type = 'user_registered' AND tenant_id = ?", Int::class.java, tenant,
+    )!!
 
     private fun uniqueUsername() = "owner-${UUID.randomUUID().toString().take(8)}"
 

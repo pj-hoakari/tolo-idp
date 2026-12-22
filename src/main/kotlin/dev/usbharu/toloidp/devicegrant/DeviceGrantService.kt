@@ -1,5 +1,6 @@
 package dev.usbharu.toloidp.devicegrant
 
+import dev.usbharu.toloidp.audit.AuditEventType
 import dev.usbharu.toloidp.audit.AuditService
 import dev.usbharu.toloidp.audit.TokenAuditEvent
 import dev.usbharu.toloidp.client.ClientPolicy
@@ -157,6 +158,7 @@ class DeviceGrantService(
 
         auditService.record(
             TokenAuditEvent(
+                eventType = AuditEventType.DEVICE_AUTHORIZATION_APPROVED,
                 clientId = registeredClient.clientId,
                 subject = staff.subject,
                 requestedTokenUse = TOKEN_USE_EVENT_ACCESS,
@@ -218,6 +220,7 @@ class DeviceGrantService(
         revoked.forEach { grant -> revokeAuthorization(grant.id, now) }
         auditService.record(
             TokenAuditEvent(
+                eventType = AuditEventType.DEVICE_AUTHORIZATION_REVOKED,
                 clientId = properties.deviceAuthorization.bffClientId,
                 requestedTokenUse = "revocation",
                 tenantId = staff.tenantId,
@@ -433,6 +436,7 @@ class DeviceGrantService(
         revokeAuthorization(current.id, now)
         auditService.record(
             TokenAuditEvent(
+                eventType = AuditEventType.DEVICE_AUTHORIZATION_REVOKED,
                 clientId = current.clientId,
                 subject = current.approverSubject,
                 requestedTokenUse = "revocation",
@@ -464,6 +468,7 @@ class DeviceGrantService(
         revokeAuthorization(grant.id, now)
         auditService.record(
             TokenAuditEvent(
+                eventType = AuditEventType.DEVICE_AUTHORIZATION_REVOKED,
                 clientId = grant.clientId,
                 subject = grant.approverSubject,
                 requestedTokenUse = "revocation",

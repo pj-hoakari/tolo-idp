@@ -15,7 +15,7 @@ import java.time.Instant
 import java.util.Base64
 
 /**
- * トークン発行・交換に関する監査イベントを永続化し、監査ログへ出力するサービス。
+ * トークン発行・交換とユーザー登録に関する監査イベントを永続化し、監査ログへ出力するサービス。
  *
  * OAuth2 の外部エラーレスポンスへ出さない成功・失敗理由を、内部監査用の記録として保持する。
  */
@@ -31,7 +31,12 @@ class AuditService(
      * トークン監査イベントを独立したトランザクションで保存し、同じ構造化ペイロードを監査ロガーへ出力する。
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    fun record(event: TokenAuditEvent) {
+    fun record(event: TokenAuditEvent) = save(event)
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun recordInCurrentTransaction(event: TokenAuditEvent) = save(event)
+
+    private fun save(event: TokenAuditEvent) {
         val timestamp = Instant.now(clock)
         val requestId = bounded(event.requestId, REQUEST_ID_MAX)
         val clientId = bounded(event.clientId, CLIENT_ID_MAX)
@@ -55,6 +60,7 @@ class AuditService(
         repository.save(
             AuditLogRecord(
                 timestamp = timestamp,
+                eventType = event.eventType.name.lowercase(),
                 requestId = requestId,
                 clientId = clientId,
                 subject = subject,
@@ -83,6 +89,7 @@ class AuditService(
         }
         val summary = linkedMapOf(
             "timestamp" to timestamp.toString(),
+            "eventType" to event.eventType.name.lowercase(),
             "payloadTruncated" to true,
             "payloadLength" to fullPayload.length,
             "payloadSha256" to sha256(fullPayload),
@@ -125,6 +132,7 @@ class AuditService(
     private fun TokenAuditEvent.toPayload(timestamp: Instant): Map<String, Any?> =
         linkedMapOf(
             "timestamp" to timestamp.toString(),
+            "eventType" to eventType.name.lowercase(),
             "requestId" to requestId,
             "clientId" to clientId,
             "subject" to subject,
@@ -173,6 +181,8 @@ data class AuditLogRecord(
     val id: Long? = null,
     @Column("timestamp")
     val timestamp: Instant,
+    @Column("event_type")
+    val eventType: String,
     @Column("request_id")
     val requestId: String?,
     @Column("client_id")
@@ -213,7 +223,17 @@ data class AuditLogRecord(
 
 interface AuditLogRepository : CrudRepository<AuditLogRecord, Long>
 
+enum class AuditEventType {
+    TOKEN_EXCHANGE,
+    TOKEN_REVOCATION,
+    REGISTRATION_TOKEN_ISSUED,
+    DEVICE_AUTHORIZATION_APPROVED,
+    DEVICE_AUTHORIZATION_REVOKED,
+    USER_REGISTERED,
+}
+
 data class TokenAuditEvent(
+    val eventType: AuditEventType,
     val timestamp: String? = null,
     val requestId: String? = null,
     val clientId: String? = null,
