@@ -1,5 +1,6 @@
 package dev.usbharu.toloidp.security
 
+import dev.usbharu.toloidp.audit.AuditEventType
 import dev.usbharu.toloidp.audit.AuditService
 import dev.usbharu.toloidp.audit.TokenAuditEvent
 import dev.usbharu.toloidp.user.IdpUserDetailsManager
@@ -89,6 +90,7 @@ open class SpecTokenExchangeAuthenticationProvider(
             "scope_count" to requestedScopes.size,
         )
         var audit = TokenAuditEvent(
+            eventType = AuditEventType.TOKEN_EXCHANGE,
             clientId = registeredClient.clientId,
             requestedTokenUse = TOKEN_USE_EVENT_ACCESS,
             requestedAudience = tokenExchange.audiences.singleOrNull(),

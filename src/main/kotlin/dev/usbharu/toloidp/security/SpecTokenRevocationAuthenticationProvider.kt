@@ -1,5 +1,6 @@
 package dev.usbharu.toloidp.security
 
+import dev.usbharu.toloidp.audit.AuditEventType
 import dev.usbharu.toloidp.audit.AuditService
 import dev.usbharu.toloidp.audit.TokenAuditEvent
 import dev.usbharu.toloidp.client.ClientPolicy
@@ -41,6 +42,7 @@ class SpecTokenRevocationAuthenticationProvider(
         val clientPrincipal = authenticatedClient(revocation)
         val registeredClient = clientPrincipal.registeredClient ?: fail("invalid_client", "client_not_authenticated")
         val audit = TokenAuditEvent(
+            eventType = AuditEventType.TOKEN_REVOCATION,
             clientId = registeredClient.clientId,
             requestedTokenUse = "revocation",
             result = "success",

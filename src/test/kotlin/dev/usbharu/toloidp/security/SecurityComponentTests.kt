@@ -479,6 +479,7 @@ class SecurityComponentTests(
         assertFalse(claims.claims.containsKey("resource"))
         val audit = auditLogs.findAll().single { it.issuedJti == claims.id }
         assertEquals(TOKEN_USE_REGISTRATION, audit.requestedTokenUse)
+        assertEquals("registration_token_issued", audit.eventType)
         assertEquals("tenant.join", audit.issuedScope)
         assertEquals("tenant-a", audit.tenantId)
         assertEquals(dev.usbharu.toloidp.user.IdpUserDetailsManager.DEVELOPMENT_USER_ID, audit.subject)

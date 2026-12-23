@@ -1,6 +1,7 @@
 package dev.usbharu.toloidp.security
 
 import dev.usbharu.toloidp.user.IdpUserDetailsManager
+import jakarta.servlet.ServletException
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.doAnswer
@@ -27,6 +28,7 @@ import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -64,6 +66,7 @@ class SignupConcurrencyTests(
             assertNull(rejected.request.getSession(false)?.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY))
             val persisted = (1..2).count { users.userExists(tenant, "racer-$it") }
             assertEquals(1, persisted, "Only the successful signup should persist an account")
+            assertEquals(1, registrationAuditCount(tenant))
             val created = responses.single { it.response.status == 201 }
             val session = created.request.session as MockHttpSession
             val location = mvc.perform(resumeAuthorization(challenge, session)).andExpect(status().isFound)
@@ -86,8 +89,31 @@ class SignupConcurrencyTests(
             .content("""{"username":"expired-user","password":"correct horse","challenge":"$challenge"}"""))
             .andExpect(status().isBadRequest).andReturn()
         assertFalse(users.userExists(tenant, "expired-user"))
+        assertEquals(0, registrationAuditCount(tenant))
         assertNull(result.request.getSession(false)?.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY))
     }
+
+    @Test
+    fun auditWriteFailureRollsBackTheSignupAndLeavesTheChallengeUsable() {
+        val tenant = "audit-${UUID.randomUUID()}"
+        val signup = post("/api/signup").contentType(MediaType.APPLICATION_JSON)
+            .content("""{"username":"audited-user","password":"correct horse","challenge":"${registrationChallenge(tenant)}"}""")
+        jdbc.execute("ALTER TABLE idp_audit_log RENAME TO idp_audit_log_unavailable")
+        try {
+            assertFailsWith<ServletException> { mvc.perform(signup) }
+        } finally {
+            jdbc.execute("ALTER TABLE idp_audit_log_unavailable RENAME TO idp_audit_log")
+        }
+        assertFalse(users.userExists(tenant, "audited-user"))
+        assertEquals(0, registrationAuditCount(tenant))
+
+        mvc.perform(signup).andExpect(status().isCreated)
+        assertEquals(1, registrationAuditCount(tenant))
+    }
+
+    private fun registrationAuditCount(tenant: String): Int = jdbc.queryForObject(
+        "SELECT COUNT(*) FROM idp_audit_log WHERE event_type = 'user_registered' AND tenant_id = ?", Int::class.java, tenant,
+    )!!
 
     private fun registrationChallenge(tenant: String): String =
         mvc.challengeFrom(get("/oauth2/authorize")

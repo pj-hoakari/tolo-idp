@@ -53,6 +53,7 @@ class TransactionMetadataTests {
     @Test
     fun `write capable boundaries are explicit read write transactions`() {
         assertReadWrite(AuditService::class.java, "record", TokenAuditEvent::class.java)
+        assertReadWrite(AuditService::class.java, "recordInCurrentTransaction", TokenAuditEvent::class.java)
         assertReadWrite(RelationMembershipCacheStore::class.java, "saveIfUnchanged", Long::class.javaPrimitiveType!!, RelationMembershipCache::class.java)
         assertReadWrite(RelationMembershipCacheStore::class.java, "purgeAll")
         assertReadWrite(RelationMembershipCacheStore::class.java, "purgeOne", String::class.java, String::class.java)

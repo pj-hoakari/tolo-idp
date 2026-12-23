@@ -30,6 +30,7 @@ class AuditServiceTests(
     fun recordsAuditEventAsColumnsAndJsonPayload() {
         service.record(
             TokenAuditEvent(
+                eventType = AuditEventType.TOKEN_EXCHANGE,
                 requestId = "request-1",
                 clientId = "client-123",
                 subject = "user-123",
@@ -51,6 +52,8 @@ class AuditServiceTests(
 
         val row = repository.findAll().single()
 
+        assertEquals("token_exchange", row.eventType)
+        assertContains(row.payload, """"eventType":"token_exchange"""")
         assertEquals("request-1", row.requestId)
         assertEquals("client-123", row.clientId)
         assertEquals("user-123", row.subject)
@@ -78,6 +81,7 @@ class AuditServiceTests(
 
         service.record(
             TokenAuditEvent(
+                eventType = AuditEventType.TOKEN_EXCHANGE,
                 clientId = "client-123",
                 requestedTokenUse = "event_access",
                 requestedAudience = audience,
@@ -99,6 +103,7 @@ class AuditServiceTests(
         assertEquals(1000, row.issuedScope.length)
         assertTrue(row.issuedScope.endsWith("...[truncated]"))
         assertContains(row.payload, """"payloadTruncated":true""")
+        assertContains(row.payload, """"eventType":"token_exchange"""")
         assertContains(row.payload, """"payloadSha256":""")
         assertContains(row.payload, """"payloadLength":""")
         assertContains(row.payload, """"requestedAudienceLength":300""")
@@ -118,6 +123,7 @@ class AuditServiceTests(
 
         service.record(
             TokenAuditEvent(
+                eventType = AuditEventType.TOKEN_EXCHANGE,
                 clientId = "client-123",
                 requestedTokenUse = "event_access",
                 requestedAudience = audience,
@@ -144,6 +150,7 @@ class AuditServiceTests(
 
         service.record(
             TokenAuditEvent(
+                eventType = AuditEventType.TOKEN_EXCHANGE,
                 clientId = "client-123",
                 requestedTokenUse = "event_access",
                 requestedAudience = audience,
