@@ -3,6 +3,9 @@ package dev.usbharu.toloidp.config
 import dev.usbharu.toloidp.audit.TokenAuditEvent
 import dev.usbharu.toloidp.logging.KeyValueLoggingEventEnhancer
 import dev.usbharu.toloidp.relation.HttpRelationService
+import org.flywaydb.core.internal.exception.sqlExceptions.FlywaySqlNoDriversForInteractiveAuthException
+import org.flywaydb.core.internal.exception.sqlExceptions.FlywaySqlNoIntegratedAuthException
+import org.flywaydb.core.internal.exception.sqlExceptions.FlywaySqlServerUntrustedCertificateSqlException
 import org.springframework.aot.hint.BindingReflectionHintsRegistrar
 import org.springframework.aot.hint.ExecutableMode
 import org.springframework.aot.hint.MemberCategory
@@ -45,6 +48,18 @@ class ToloIdpRuntimeHints : RuntimeHintsRegistrar {
             MemberCategory.INVOKE_PUBLIC_METHODS,
             MemberCategory.DECLARED_FIELDS,
         )
+
+        listOf(
+            FlywaySqlServerUntrustedCertificateSqlException::class.java,
+            FlywaySqlNoIntegratedAuthException::class.java,
+            FlywaySqlNoDriversForInteractiveAuthException::class.java,
+        ).forEach { type ->
+            reflection.registerType(
+                type,
+                MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
+                MemberCategory.INVOKE_PUBLIC_METHODS,
+            )
+        }
 
         BindingReflectionHintsRegistrar().registerReflectionHints(
             reflection,
