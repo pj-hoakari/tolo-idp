@@ -28,6 +28,7 @@ class DevelopmentProfileTests {
 
         assertEquals(listOf("production"), environment.activeProfiles.toList())
         assertEquals("false", environment.getProperty("tolo-idp.seed.enabled"))
+        assertNull(environment.getProperty("tolo-idp.seed.users-file"))
         assertEquals("false", environment.getProperty("tolo-idp.jwk.allow-ephemeral"))
         assertEquals("org.postgresql.Driver", environment.getProperty("spring.datasource.driver-class-name"))
         assertEquals("classpath:db/postgresql", environment.getProperty("spring.flyway.locations"))

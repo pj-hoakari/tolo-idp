@@ -46,7 +46,14 @@ open class SeedDataRunner(
         if (!properties.seed.enabled) {
             return
         }
-        val resource = properties.seed.usersFile
+        val resource = properties.seed.usersFile ?: run {
+            log.structuredWarn(
+                "Seed users rejected",
+                "event" to "seed_users_rejected",
+                "failure_reason" to "users_file_required",
+            )
+            throw IllegalStateException("Set tolo-idp.seed.users-file to enable seed users")
+        }
         val configuredUsers = try {
             reader.read(resource)
         } catch (ex: IllegalStateException) {

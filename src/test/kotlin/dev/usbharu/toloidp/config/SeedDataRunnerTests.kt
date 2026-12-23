@@ -121,6 +121,12 @@ class SeedDataRunnerTests(
     }
 
     @Test
+    fun rejectsEnabledSeedWithoutAUsersFile() {
+        assertFailsWith<IllegalStateException> { runSeed(resource = null) }
+        assertEquals(0L, jdbc.sql("select count(*) from idp_users").query(Long::class.java).single())
+    }
+
+    @Test
     fun rejectsExistingUserWithDifferentPassword() {
         users.createUser(
             "tenant-a",
@@ -328,7 +334,7 @@ class SeedDataRunnerTests(
 
     private fun runSeed(
         enabled: Boolean = true,
-        resource: Resource = ClassPathResource("seed/test-users.json"),
+        resource: Resource? = ClassPathResource("seed/test-users.json"),
     ) {
         SeedDataRunner(
             IdpProperties(seed = IdpProperties.Seed(enabled = enabled, usersFile = resource)),

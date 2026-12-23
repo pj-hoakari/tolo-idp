@@ -98,7 +98,7 @@ docker compose -f docker-compose.dev-jvm.yaml down
 
 ## Seed ユーザー
 
-開発環境では、起動時に `src/main/resources/seed/users.json` のユーザーを作成します。`tolo-idp.seed.enabled=true` のときだけ読み込み、`seed.enabled=false` の本番環境ではファイルを読みません。
+開発環境では、起動時に `src/main/resources/seed/users.json` のユーザーを作成します。`tolo-idp.seed.enabled=true` のときだけ読み込み、`seed.enabled=false` の本番環境ではファイルを読みません。dev-jvm / dev-native 以外で seed を有効にするときは `TOLO_IDP_SEED_USERS_FILE` の指定が必須で、指定がなければ起動に失敗します。
 
 ```json
 {
